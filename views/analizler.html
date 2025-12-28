@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Analizler</title>
+
+  <style>
+    :root{
+      --bg:#f6f7fb;
+      --panel:#fff;
+      --border:#e5e7eb;
+      --muted:#64748b;
+      --text:#0f172a;
+      --primary:#1f6feb;
+      --radius:14px;
+      --shadow:0 8px 24px rgba(15,23,42,.08);
+    }
+
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--text);}
+    .layout{display:grid;grid-template-columns:280px 1fr;min-height:100vh;}
+    .sidebar{background:#121c28;color:#cbd5e1;padding:22px 18px;}
+    .brand{color:#fff;font-size:20px;font-weight:800;margin-bottom:18px;}
+    .menu a{display:block;padding:12px 14px;border-radius:12px;color:#cbd5e1;text-decoration:none;margin-bottom:8px;}
+    .menu a:hover{background:rgba(255,255,255,.06);}
+    .menu a.active{background:var(--primary);color:#fff;}
+    .content{padding:26px;}
+    .pageTitle{margin:0 0 6px;font-size:28px;}
+    .pageDesc{margin:0 0 14px;color:var(--muted);}
+
+    .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;}
+    .toolbar input{padding:10px 12px;border-radius:10px;border:1px solid var(--border);width:120px;}
+    .toolbar button{padding:10px 14px;border-radius:10px;border:none;background:var(--primary);color:#fff;font-weight:700;cursor:pointer;}
+    .muted{color:var(--muted);font-size:12px;margin-top:8px;}
+
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;}
+    .grid1{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px;}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);}
+
+    .listItem{padding:10px 10px;border:1px solid #eef2f7;border-radius:12px;background:#fafafa;margin-top:8px;}
+    .listItem .k{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px;}
+    .listItem .v{font-size:14px;font-weight:800;}
+
+    .trendGrid{display:grid;grid-template-columns:1fr 250px;gap:12px;}
+    .bigNumber{font-size:28px;font-weight:900;margin-top:6px;}
+    .sub{color:var(--muted);font-size:12px;}
+    
+
+
+    /* responsive */
+    @media (max-width: 980px){
+      .layout{grid-template-columns:1fr;}
+      .grid2{grid-template-columns:1fr;}
+      .trendGrid{grid-template-columns:1fr;}
+    }
+    /* İthalat trend satırını düzenle: sol grafik + sağ kart */
+.trendGrid{
+  display: grid;
+  grid-template-columns: 1fr 300px; /* sağ kart eni: artır/azalt */
+  gap: 12px;
+  align-items: start; /* kritik: kart grafiğe göre uzamasın */
+}
+
+/* Sağ kartı "metric card" yap */
+.trendGrid > .card{
+  box-shadow: none !important;
+  margin: 0 !important;
+  padding: 14px 12px !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;  /* dikey ortala */
+  align-items: center;      /* yatay ortala */
+  text-align: center;
+  min-height: 110px;        /* canvas height=110 ile hizalı dursun */
+}
+
+/* Başlık (sub) ve sayı ortada dursun */
+.trendGrid > .card .sub{
+  width: 100%;
+  text-align: center;
+  margin: 0 0 10px 0;
+}
+
+.trendGrid > .card .bigNumber{
+  width: 100%;
+  text-align: center;
+  margin: 0;
+  font-size: 34px;          /* istersen 32-40 arası oyna */
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+/* Senin çizdiğin iki çizgi varsa (mesela açıklama satırları) */
+.trendGrid > .card .muted{
+  width: 100%;
+  text-align: center;
+  margin-top: 10px;
+}
+.trendGrid{
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.trendGrid > .card{
+  box-shadow: none !important;
+  margin: 0 !important;
+  padding: 14px 12px !important;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+
+  align-self: center; /* 👈 sağ kartı grafiğin ortasına alır */
+}
+
+  </style>
+</head>
+
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">KDS</div>
+
+      <nav class="menu">
+        <a href="/anasayfa">Ana Sayfa</a>
+        <a href="/tedarik-raporlari">Tedarik Raporları</a>
+        <a href="/tedarikci-skorlama">Tedarikçi Skorlama</a>
+        <a href="/rota-liman">Rota & Liman</a>
+        <a href="/analizler" class="active">Analizler</a>
+      </nav>
+
+      
+    </aside>
+
+    <main class="content">
+      <h1 class="pageTitle">Analizler</h1>
+      
+
+      <div class="toolbar">
+        <label>Yıl:</label>
+        <input id="yil" type="number" value="2025" min="2000" max="2100" />
+        <button id="btn">Yükle</button>
+        <div id="status" class="muted" style="margin:0;"></div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>En Çok İthal Yapılan 3 Ülke</h3>
+          <div id="ulkeTop3"><div class="muted">Yükleniyor.</div></div>
+          
+        </div>
+
+        <div class="card">
+          <h3>En Çok İthal Edilen 3 Hammadde</h3>
+          <div id="malzemeTop3"><div class="muted">Yükleniyor.</div></div>
+          
+        </div>
+      </div>
+
+      <div class="grid1">
+        <div class="card">
+          <h3>İthalat Maliyeti</h3>
+
+          <div class="trendGrid" style="margin-top:10px;">
+            <div>
+              <canvas id="ithalatChart" height="110"></canvas>
+              <div id="trendInfo" class="muted"></div>
+            </div>
+
+            <div class="card" style="box-shadow:none; margin:0;">
+              <div class="sub">2026 Tahmini İthalat Harcaması</div>
+              <div class="bigNumber" id="tahmin2026">-</div>
+              <div class="muted" id="tahminNot">Regresyon: yıl → toplam maliyet</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    const yilEl = document.getElementById("yil");
+    const statusEl = document.getElementById("status");
+
+    let ithalatChart = null;
+
+    function fmtMoney(x){
+      const n = Number(x);
+      if (!Number.isFinite(n)) return "-";
+      return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " ₺";
+    }
+
+    function fmtNum(x){
+      const n = Number(x);
+      return Number.isFinite(n) ? n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) : "-";
+    }
+
+    function renderTopList(containerId, items, labelKey, valueKey, valueLabel){
+      const el = document.getElementById(containerId);
+      if (!items || !items.length){
+        el.innerHTML = `<div class="muted">Veri yok.</div>`;
+        return;
+      }
+      el.innerHTML = items.map((it, idx) => `
+        <div class="listItem">
+          <div class="k">#${idx+1} ${valueLabel}</div>
+          <div class="v">${it[labelKey]} <span style="font-size:12px; font-weight:700; color:#64748b;">(${fmtNum(it[valueKey])})</span></div>
+        </div>
+      `).join("");
+    }
+
+    function renderIthalatTrend(payload){
+      const infoEl = document.getElementById("trendInfo");
+      const tahminEl = document.getElementById("tahmin2026");
+      const tahminNotEl = document.getElementById("tahminNot");
+
+      const series = payload?.series || [];
+      const tahmin = payload?.tahmin_2026;
+
+      const labels = series.map(r => String(r.yil));
+      const values = series.map(r => Number(r.toplam_maliyet || 0));
+
+      if (!labels.length) {
+        infoEl.textContent = "Trend için veri yok (tedarik_edilenler tablosunda yıl bazlı kayıt lazım).";
+      } else {
+        
+      }
+
+      tahminEl.textContent = (tahmin == null)
+        ? "Yetersiz veri"
+        : fmtMoney(tahmin);
+
+      //if (payload?.model) {
+        //tahminNotEl.textContent =
+          //`Model: y = ${payload.model.slope.toFixed(2)}*yıl + ${payload.model.intercept.toFixed(2)}`;
+      //} else {
+        //tahminNotEl.textContent = "Regresyon için en az 2 yıl verisi lazım.";
+      //}
+      tahminNotEl.textContent = "";
+      tahminNotEl.style.display = "none";
+
+      const ctx = document.getElementById("ithalatChart").getContext("2d");
+      if (ithalatChart) ithalatChart.destroy();
+
+      ithalatChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "İthalat Maliyeti (Toplam ₺)",
+            data: values,
+            tension: 0.35
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: true } },
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    async function loadAnalizler(){
+      const yil = Number(yilEl.value || 2025);
+      //statusEl.textContent = "Yükleniyor...";
+      statusEl.textContent = "";
+statusEl.style.display = "none";
+
+
+      try {
+        // 1) Ülke TOP3 (rota endpoint)
+        const rotaRes = await fetch(`/api/rota/ozet?yil=${encodeURIComponent(yil)}`);
+        if (!rotaRes.ok) throw new Error("Rota API hata: " + rotaRes.status);
+        const rotaData = await rotaRes.json();
+        const tedarikciler = rotaData.tedarikciler || [];
+
+        // ülke bazında toplam_miktar topla
+        const totals = new Map();
+        for (const t of tedarikciler){
+          const ulke = t.ulke_kodu || "—";
+          const miktar = Number(t.toplam_miktar || 0);
+          totals.set(ulke, (totals.get(ulke) || 0) + (Number.isFinite(miktar) ? miktar : 0));
+        }
+        const ulkeTop3 = Array.from(totals.entries())
+          .map(([ulke_kodu, toplam_miktar]) => ({ ulke_kodu, toplam_miktar }))
+          .sort((a,b) => b.toplam_miktar - a.toplam_miktar)
+          .slice(0, 3);
+
+        renderTopList("ulkeTop3", ulkeTop3, "ulke_kodu", "toplam_miktar", "Toplam miktar");
+
+        // 2) Malzeme TOP3 (rapor endpoint)
+        const raporRes = await fetch(`/api/raporlar/yil/${encodeURIComponent(yil)}`);
+        if (!raporRes.ok) throw new Error("Rapor API hata: " + raporRes.status);
+        const raporData = await raporRes.json();
+        const malzTop3 = (raporData.grafik || []).slice(0, 3);
+
+        renderTopList("malzemeTop3", malzTop3, "malzeme_ad", "toplam", "Toplam miktar");
+
+        // 3) İthalat trend + 2026 tahmin (yeni endpoint)
+        const trendRes = await fetch(`/api/analizler/ithalat-trend`);
+        if (!trendRes.ok) throw new Error("Trend API hata: " + trendRes.status);
+        const trendData = await trendRes.json();
+
+        renderIthalatTrend(trendData);
+
+        //statusEl.textContent = `OK • Yıl: ${yil}`;
+      } catch (e){
+        console.error(e);
+        statusEl.textContent = "Hata: " + (e?.message || e);
+        document.getElementById("ulkeTop3").innerHTML = `<div class="muted">Hata: ${e?.message || e}</div>`;
+        document.getElementById("malzemeTop3").innerHTML = `<div class="muted">Hata: ${e?.message || e}</div>`;
+        if (ithalatChart) ithalatChart.destroy();
+        document.getElementById("trendInfo").textContent = "";
+        document.getElementById("tahmin2026").textContent = "-";
+      }
+    }
+
+    document.getElementById("btn").addEventListener("click", loadAnalizler);
+    loadAnalizler();
+  </script>
+</body>
+</html>

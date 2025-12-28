@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>KDS</title>
+
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:#f6f7fb;color:#0f172a}
+    .layout{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+    aside{background:#121c28;color:#cbd5e1;padding:22px 18px}
+    .brand{color:#fff;font-size:20px;font-weight:800;margin-bottom:18px}
+    .nav{list-style:none;padding:0;margin:0}
+    .nav a{display:block;padding:12px 14px;border-radius:12px;color:#cbd5e1;text-decoration:none;margin-bottom:8px}
+    .nav a:hover{background:rgba(255,255,255,.06)}
+    .nav a.active{background:#1f6feb;color:#fff}
+
+    main{padding:26px}
+    h1{margin:0 0 10px}
+    .muted{opacity:.75}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px}
+    .row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+    .col{display:flex;flex-direction:column;gap:6px;min-width:220px}
+    label{font-size:13px;opacity:.85}
+    input, select{padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;outline:none}
+    input:focus, select:focus{border-color:#1f6feb}
+    .btn{padding:10px 14px;border-radius:10px;border:none;cursor:pointer;background:#1f6feb;color:#fff;font-weight:600}
+    .btn:hover{filter:brightness(.95)}
+    .danger{color:#b91c1c;font-weight:600;margin-left:8px}
+    #tableWrap{margin-top:12px}
+    footer{padding:18px;opacity:.6;font-size:12px;text-align:center}
+
+    /* mini tablo güzelleştirme */
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:10px 8px;border-bottom:1px solid #e5e7eb}
+    th{font-size:13px;text-align:left;color:#334155}
+    td:last-child, th:last-child{text-align:right}
+    .bestBox{
+      margin-top:10px;
+      padding:10px 12px;
+      border:1px solid #e5e7eb;
+      border-radius:12px;
+      background:#f8fafc;
+      font-weight:700;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">KDS</div>
+      <ul class="nav">
+        <li><a href="/anasayfa">Ana Sayfa</a></li>
+        <li><a href="/tedarik-raporlari">Tedarik Raporları</a></li>
+        <li><a class="active" href="/tedarikci-skorlama">Tedarikçi Skorlama</a></li>
+        <li><a href="/rota-liman">Rota & Liman</a></li>
+        <li><a href="/analizler">Analizler</a></li>
+      </ul>
+    </aside>
+
+    <main>
+      <h1>Tedarikçi Skorlama</h1>
+      
+
+      <div class="card" style="margin-top:16px;">
+        <div class="row">
+          <div class="col">
+            <label for="malzemeSec">Malzeme Seç</label>
+            <select id="malzemeSec">
+              <option value="">Seçiniz...</option>
+            </select>
+          </div>
+
+          <div style="flex:1"></div>
+
+          
+        </div>
+      </div>
+
+      <!-- Ağırlıklar -->
+      <div class="card" style="margin-top:16px;">
+        <h3 style="margin:0 0 10px;">Kriter Ağırlıkları</h3>
+
+        <div class="row">
+          <div class="col">
+            <label for="wMaliyet">Maliyet Ağırlığı (%)</label>
+            <input id="wMaliyet" type="number" value="40" min="0" max="100">
+          </div>
+
+          <div class="col">
+            <label for="wSure">Süre Ağırlığı (%)</label>
+            <input id="wSure" type="number" value="30" min="0" max="100">
+          </div>
+
+          <div class="col">
+            <label for="wKalite">Kalite Ağırlığı (%)</label>
+            <input id="wKalite" type="number" value="20" min="0" max="100">
+          </div>
+
+          <div class="col">
+            <label for="wUzaklik">Uzaklık Ağırlığı (%)</label>
+            <input id="wUzaklik" type="number" value="10" min="0" max="100">
+          </div>
+
+          <button id="btnHesapla" class="btn">Hesapla</button>
+
+          <div id="uyari" class="danger"></div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <div id="alternatifInfo" class="muted"></div>
+          <div id="enIyi" class="bestBox" style="display:none;"></div>
+        </div>
+
+        <div id="tableWrap"></div>
+      </div>
+
+      
+    </main>
+  </div>
+
+  <script>
+    const select = document.getElementById("malzemeSec");
+    const tableWrap = document.getElementById("tableWrap");
+
+    const wMaliyetEl = document.getElementById("wMaliyet");
+    const wSureEl = document.getElementById("wSure");
+    const wKaliteEl = document.getElementById("wKalite");
+    const wUzaklikEl = document.getElementById("wUzaklik");
+
+    const btnHesapla = document.getElementById("btnHesapla");
+    const uyari = document.getElementById("uyari");
+    const enIyi = document.getElementById("enIyi");
+    const alternatifInfo = document.getElementById("alternatifInfo");
+
+    let lastRows = [];
+
+    function readWeights() {
+      const wM = Number(wMaliyetEl.value ?? 0);
+      const wS = Number(wSureEl.value ?? 0);
+      const wK = Number(wKaliteEl.value ?? 0);
+      const wU = Number(wUzaklikEl.value ?? 0);
+
+      const arr = [wM, wS, wK, wU];
+
+      if (arr.some(x => !Number.isFinite(x))) {
+        uyari.textContent = "Ağırlıklar sayı olmalı.";
+        return null;
+      }
+      if (arr.some(x => x < 0)) {
+        uyari.textContent = "Ağırlıklar negatif olamaz.";
+        return null;
+      }
+
+      const total = wM + wS + wK + wU;
+      if (total !== 100) {
+        uyari.textContent = `Toplam 100 olmalı (şu an: ${total}).`;
+        return null;
+      }
+
+      uyari.textContent = "";
+      return { wM, wS, wK, wU };
+    }
+
+    function scoreLowerIsBetter(value, min, max) {
+      const v = Number(value ?? 0);
+      if (!Number.isFinite(v)) return 0;
+      if (max === min) return 100;
+      const s = 100 * ((max - v) / (max - min)); // ters normalize
+      return Math.max(0, Math.min(100, s));
+    }
+
+    function scoreHigherIsBetter(value, min, max) {
+      const v = Number(value ?? 0);
+      if (!Number.isFinite(v)) return 0;
+      if (max === min) return 100;
+      const s = 100 * ((v - min) / (max - min)); // düz normalize
+      return Math.max(0, Math.min(100, s));
+    }
+
+    function calcScores(rows, wM, wS, wK, wU) {
+      const prices = rows.map(r => Number(r.taban_fiyat ?? 0)).filter(Number.isFinite);
+      const times  = rows.map(r => Number(r.taban_teslim_suresi_gun ?? 0)).filter(Number.isFinite);
+      const quals  = rows.map(r => Number(r.kalite_puani ?? 0)).filter(Number.isFinite);
+      const dists  = rows.map(r => Number(r.mesafe_km ?? 0)).filter(Number.isFinite);
+
+      const minP = prices.length ? Math.min(...prices) : 0;
+      const maxP = prices.length ? Math.max(...prices) : 0;
+
+      const minT = times.length ? Math.min(...times) : 0;
+      const maxT = times.length ? Math.max(...times) : 0;
+
+      const minQ = quals.length ? Math.min(...quals) : 0;
+      const maxQ = quals.length ? Math.max(...quals) : 0;
+
+      const minD = dists.length ? Math.min(...dists) : 0;
+      const maxD = dists.length ? Math.max(...dists) : 0;
+
+      const scored = rows.map(r => {
+        const maliyetPuan = scoreLowerIsBetter(r.taban_fiyat, minP, maxP);
+        const surePuan    = scoreLowerIsBetter(r.taban_teslim_suresi_gun, minT, maxT);
+        const kalitePuan  = scoreHigherIsBetter(r.kalite_puani, minQ, maxQ);
+        const mesafePuan  = scoreLowerIsBetter(r.mesafe_km, minD, maxD);
+
+        const toplamSkor =
+          (wM * maliyetPuan +
+           wS * surePuan +
+           wK * kalitePuan +
+           wU * mesafePuan) / 100;
+
+        return {
+          ...r,
+          toplam_skor: Number(toplamSkor.toFixed(2)) // ekrandaki gibi 2 hane
+        };
+      });
+
+      scored.sort((a, b) => b.toplam_skor - a.toplam_skor);
+      return scored;
+    }
+
+    function renderTable(rows) {
+      const w = readWeights();
+      if (!w) return;
+
+      const scored = calcScores(rows, w.wM, w.wS, w.wK, w.wU);
+
+      if (!scored.length) {
+        tableWrap.innerHTML = `<div class="muted" style="padding:10px 0;">Bu malzeme için alternatif tedarikçi yok.</div>`;
+        alternatifInfo.textContent = "";
+        enIyi.style.display = "none";
+        enIyi.textContent = "";
+        return;
+      }
+
+      alternatifInfo.textContent = `Alternatif sayısı: ${scored.length} tedarikçi`;
+
+      const best = scored[0];
+      enIyi.style.display = "block";
+      enIyi.textContent = `En iyi tedarikçi: ${best.tedarikci_ad ?? "-"} (Skor: ${best.toplam_skor})`;
+
+      // SADE TABLO: sadece isim + skor
+      tableWrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Tedarikçi Adı</th>
+              <th>Skor</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${scored.map(r => `
+              <tr>
+                <td>${r.tedarikci_ad ?? "-"}</td>
+                <td style="font-weight:800;">${r.toplam_skor ?? "-"}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    async function loadTedarikciler(malzemeId) {
+      tableWrap.innerHTML = `<div class="muted" style="padding:10px 0;">Yükleniyor...</div>`;
+      alternatifInfo.textContent = "";
+      enIyi.style.display = "none";
+      enIyi.textContent = "";
+      uyari.textContent = "";
+
+      try {
+        const res = await fetch(`/api/skorlama/malzeme/${malzemeId}`);
+        if (!res.ok) throw new Error(`API hata: ${res.status}`);
+        const data = await res.json();
+
+        const rows = Array.isArray(data) ? data : (data.rows ?? []);
+        lastRows = rows;
+
+        renderTable(rows);
+      } catch (err) {
+        console.error("Tedarikçiler alınamadı:", err);
+        tableWrap.innerHTML = `<div class="danger">Tedarikçiler alınamadı. Console'a bak.</div>`;
+      }
+    }
+
+    // Malzemeleri yükle
+    fetch("/api/malzemeler")
+      .then(r => r.json())
+      .then(list => {
+        (list ?? []).forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m.malzeme_id;
+          const kod = m.kod ?? `M-${String(m.malzeme_id).padStart(3,"0")}`;
+          const ad  = m.ad ?? m.malzeme_ad ?? "Malzeme";
+          opt.textContent = `${kod} - ${ad}`;
+          select.appendChild(opt);
+        });
+      })
+      .catch(err => console.error("Malzemeler alınamadı:", err));
+
+    // Malzeme seçince getir
+    select.addEventListener("change", () => {
+      const id = select.value;
+      if (!id) {
+        tableWrap.innerHTML = "Malzeme seçince liste gelecek.";
+        alternatifInfo.textContent = "";
+        enIyi.style.display = "none";
+        enIyi.textContent = "";
+        uyari.textContent = "";
+        lastRows = [];
+        return;
+      }
+      loadTedarikciler(id);
+    });
+
+    // Hesapla: aynı veriden ağırlık değişince yeniden hesapla
+    btnHesapla.addEventListener("click", () => {
+      if (!lastRows.length) {
+        uyari.textContent = "Önce malzeme seçip veriyi getir.";
+        return;
+      }
+      renderTable(lastRows);
+    });
+  </script>
+</body>
+</html>

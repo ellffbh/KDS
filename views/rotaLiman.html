@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>KDS</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:#f6f7fb;color:#0f172a}
+    .layout{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+    aside{background:#121c28;color:#cbd5e1;padding:22px 18px}
+    .brand{color:#fff;font-size:20px;font-weight:800;margin-bottom:18px}
+    .nav{list-style:none;padding:0;margin:0}
+    .nav a{display:block;padding:12px 14px;border-radius:12px;color:#cbd5e1;text-decoration:none;margin-bottom:8px}
+    .nav a:hover{background:rgba(255,255,255,.06)}
+    .nav a.active{background:#1f6feb;color:#fff}
+    main{padding:26px}
+    h1{margin:0 0 10px}
+    .muted{opacity:.75}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;margin-top:16px}
+    .row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+    .col{display:flex;flex-direction:column;gap:6px;min-width:220px}
+    label{font-size:13px;opacity:.85}
+    select{padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;outline:none}
+    select:focus{border-color:#1f6feb}
+    .grid{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+
+    .box{
+      height:420px;
+      border:1px dashed #cbd5e1;
+      border-radius:12px;
+      background:#fafafa;
+      overflow:hidden;
+      position:relative; /* canvas sizing için */
+    }
+
+    .info{margin-top:10px;color:#334155}
+
+    /* ====== PIE FIX: Chart.js canvas görünmüyor derdine ilaç ====== */
+    #pieChart{
+      width:100% !important;
+      height:100% !important;
+      display:block;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">KDS</div>
+      <ul class="nav">
+        <li><a href="/anasayfa">Ana Sayfa</a></li>
+        <li><a href="/tedarik-raporlari">Tedarik Raporları</a></li>
+        <li><a href="/tedarikci-skorlama">Tedarikçi Skorlama</a></li>
+        <li><a class="active" href="/rota-liman">Rota & Liman</a></li>
+        <li><a href="/analizler">Analizler</a></li>
+      </ul>
+    </aside>
+
+    <main>
+      <h1>Rota & Liman</h1>
+      
+
+      <div class="card">
+        <div class="row">
+          <div class="col">
+            <label for="yilSec">Yıl seç</label>
+            <select id="yilSec">
+              <option value="2025">2025</option>
+              <option value="2024">2024</option>
+              <option value="2023">2023</option>
+            </select>
+          </div>
+          <div id="status" class="muted"></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h3 style="margin:0 0 10px;">Harita</h3>
+          <div id="mapBox" class="box"></div>
+          <div id="hoverInfo" class="info muted"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;">Ülke Dağılımı</h3>
+          <div id="pieBox" class="box">
+            <canvas id="pieChart"></canvas>
+          </div>
+          <div id="pieInfo" class="info muted"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Leaflet + Chart -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    const yilSec = document.getElementById("yilSec");
+    const statusEl = document.getElementById("status");
+
+    // Ülke -> Liman koordinatları (demo için yeter)
+    const ULKE_KOORD = {
+      TR: { name: "İzmir Limanı", lat: 38.4237, lon: 27.1428 },
+      DE: { name: "Hamburg Limanı", lat: 53.5461, lon: 9.9661 },
+      IT: { name: "Genoa Limanı", lat: 44.4048, lon: 8.9444 },
+      ES: { name: "Valencia Limanı", lat: 39.4589, lon: -0.3167 },
+      NL: { name: "Rotterdam Limanı", lat: 51.9480, lon: 4.1426 },
+      CN: { name: "Shanghai Limanı", lat: 31.2304, lon: 121.4737 },
+      KR: { name: "Busan Limanı", lat: 35.1796, lon: 129.0756 },
+      IN: { name: "Mumbai Limanı", lat: 19.0760, lon: 72.8777 }
+    };
+
+    // Türkiye referans noktası (mesafe hesabı)
+    const TR_CENTER = { lat: 38.4237, lon: 27.1428 };
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) *
+        Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) ** 2;
+      return (2 * R * Math.asin(Math.sqrt(a))).toFixed(0);
+    }
+
+    // Leaflet map
+    let map;
+    let markersLayer;
+
+    function initMap() {
+      map = L.map("mapBox", { zoomControl: true }).setView([20, 0], 2);
+
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap"
+      }).addTo(map);
+
+      setTimeout(() => map.invalidateSize(), 50);
+    }
+
+    function renderMarkers(data) {
+      if (!map) return;
+      if (markersLayer) markersLayer.remove();
+      markersLayer = L.layerGroup().addTo(map);
+
+      const rows = data.tedarikciler || [];
+      rows.forEach(r => {
+        const u = ULKE_KOORD[r.ulke_kodu];
+        if (!u) return;
+
+        const km = haversineKm(TR_CENTER.lat, TR_CENTER.lon, u.lat, u.lon);
+
+        const popupHtml = `
+          <strong>${r.tedarikci_adi}</strong><br/>
+          Ülke: ${r.ulke_kodu} (${u.name})<br/>
+          Malzeme: ${r.malzeme_ad || "-"}<br/>
+          Uzaklık (TR): ${km} km
+        `;
+
+        L.marker([u.lat, u.lon]).bindPopup(popupHtml).addTo(markersLayer);
+      });
+
+      if (rows.length) {
+        setTimeout(() => map.invalidateSize(), 50);
+      }
+    }
+
+    // Pie
+    let pieInstance = null;
+
+    function renderPie(data) {
+      const pieInfo = document.getElementById("pieInfo");
+      const canvas = document.getElementById("pieChart");
+      if (!canvas) return;
+
+      const ctx = canvas.getContext("2d");
+      const tedarikciler = data.tedarikciler || [];
+
+      const totals = new Map();
+      for (const t of tedarikciler) {
+        const ulke = t.ulke_kodu || "—";
+        const miktar = Number(t.toplam_miktar || 0);
+        totals.set(ulke, (totals.get(ulke) || 0) + (Number.isFinite(miktar) ? miktar : 0));
+      }
+
+      const labels = Array.from(totals.keys());
+      const values = Array.from(totals.values());
+
+      //pieInfo.textContent = labels.length
+        //? `Ülke sayısı: ${labels.length}`
+        //: "Bu yıl için ülke verisi yok.";
+        pieInfo.textContent = "";
+
+
+      if (pieInstance) pieInstance.destroy();
+
+      pieInstance = new Chart(ctx, {
+        type: "pie",
+        data: {
+          labels,
+          datasets: [{
+            label: "Toplam Tedarik Miktarı",
+            data: values
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,  // ====== KRİTİK FIX ======
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    async function loadRota(yil) {
+      
+      const res = await fetch(`/api/rota/ozet?yil=${encodeURIComponent(yil)}`);
+      const data = await res.json();
+
+
+      console.log("ROTA DATA:", data);
+
+      renderPie(data);
+      renderMarkers(data);
+
+      if (map) setTimeout(() => map.invalidateSize(), 50);
+
+      return data;
+    }
+
+    initMap();
+    yilSec.addEventListener("change", () => loadRota(yilSec.value));
+    loadRota(yilSec.value);
+  </script>
+</body>
+</html>

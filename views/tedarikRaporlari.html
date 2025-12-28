@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>KDS</title>
+  <style>
+    body { margin:0; font-family:system-ui; background:#f6f7fb; }
+    .layout { display:grid; grid-template-columns:280px 1fr; min-height:100vh; }
+    aside { background:#121c28; color:#cbd5e1; padding:22px 18px; }
+    .brand { color:#fff; font-size:20px; font-weight:800; margin-bottom:18px; }
+    nav a {
+      display:block;
+      padding:12px 14px;
+      border-radius:12px;
+      color:#cbd5e1;
+      text-decoration:none;
+      margin-bottom:8px;
+    }
+    nav a:hover { background:rgba(255,255,255,.06); }
+    nav a.active { background:#1f6feb; color:#fff; }
+    main { padding:26px; }
+    h1 { margin:0 0 10px; color:#0f172a; }
+    .muted { opacity:.7; }
+    .card {
+      background:#fff;
+      border:1px solid #e5e7eb;
+      border-radius:14px;
+      padding:16px;
+    }
+    .grid2 {
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap:16px;
+      margin-top:16px;
+      align-items:start;
+    }
+    table {
+      width:100%;
+      border-collapse: collapse;
+      font-size:14px;
+    }
+    th, td {
+      text-align:left;
+      padding:10px 10px;
+      border-bottom:1px solid #eef2f7;
+      vertical-align:middle;
+    }
+    th { font-weight:700; color:#0f172a; }
+    .pill {
+      display:inline-block;
+      padding:2px 8px;
+      border:1px solid #e5e7eb;
+      border-radius:999px;
+      font-size:12px;
+      opacity:.85;
+    }
+    .hint {
+      font-size:13px;
+      opacity:.75;
+      margin-top:6px;
+    }
+    .emptyBox {
+      padding:10px 12px;
+      border:1px dashed #d1d5db;
+      border-radius:10px;
+      opacity:.8;
+      background:#fafafa;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">KDS</div>
+      <nav>
+        <a href="/anasayfa">Ana Sayfa</a>
+        <a class="active" href="/tedarik-raporlari">Tedarik Raporları</a>
+        <a href="/tedarikci-skorlama">Tedarikçi Skorlama</a>
+        <a href="/rota-liman">Rota & Liman</a>
+        <a href="/analizler">Analizler</a>
+      </nav>
+    </aside>
+
+    <main>
+      <h1>Tedarik Raporları</h1>
+      
+
+      <div class="card" style="margin-top:16px;">
+        <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+          <label for="yilSelect"><b>Yıl</b></label>
+          <select id="yilSelect" style="padding:10px 12px; border-radius:10px; border:1px solid #ddd;">
+            <option value="2025" selected>2025</option>
+            <option value="2024">2024</option>
+            <option value="2023">2023</option>
+          </select>
+
+          <button id="btnYukle" style="padding:10px 14px; border-radius:10px; border:none; cursor:pointer;">
+            Yükle
+          </button>
+
+          <span id="durum" style="opacity:.7;"></span>
+        </div>
+
+        
+        <div style="margin-top:16px;">
+          <canvas id="tedarikChart" height="90"></canvas>
+        </div>
+
+        <div id="bosUyari" style="display:none; margin-top:12px; padding:10px 12px; border:1px solid #eee; border-radius:10px;">
+          Bu yıl için veri bulunamadı.
+        </div>
+      </div>
+
+      <div class="grid2">
+        <!-- Kart: Tedarikçi Yoğunlaşması -->
+        <div class="card">
+          <h3 style="margin:0 0 8px;">Tedarikçi Yoğunlaşması</h3>
+
+          <div id="ilk3Oran" style="font-size:32px; font-weight:700;">-</div>
+          <div id="ilk3Degisim" style="opacity:.7; margin-bottom:10px;">-</div>
+
+          <div id="ilk3Liste" style="font-size:14px; opacity:.9;"></div>
+        </div>
+
+        <!-- Yeni: Malzeme -> Tedarikçi Dağılım Tablosu -->
+        <div class="card">
+          <h3 style="margin:0 0 8px;">
+            Malzeme Tedarikçileri
+            <span class="pill" id="seciliMalzemePill">Seçilmedi</span>
+          </h3>
+          <div id="dagilimMeta" class="hint">Grafikten bir malzeme seç.</div>
+
+
+          
+
+          <div id="dagilimEmpty" class="emptyBox" style="margin-top:12px;">
+            Henüz malzeme seçilmedi.
+          </div>
+
+          <div id="dagilimWrap" style="display:none; margin-top:12px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tedarikçi</th>
+                  <th>Ülke</th>
+                  <th>Miktar</th>
+                  <th>Oran</th>
+                </tr>
+              </thead>
+              <tbody id="dagilimBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</body>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+  let chartInstance = null;
+
+  // Bar chart'ın çizildiği satırları saklıyoruz ki tıklanınca malzeme_id'yi buradan alalım.
+  // (Malzeme listesinden ID map’lemek senin backend’de alan adı uyuşmazlığından patlıyordu.)
+  let lastGrafikRows = [];
+
+  function toNumber(x) {
+    const n = Number(x);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function formatIntTR(n) {
+    return Number(n || 0).toLocaleString("tr-TR", { maximumFractionDigits: 0 });
+  }
+
+  async function raporGetir(yil) {
+    const durum = document.getElementById("durum");
+    const bosUyari = document.getElementById("bosUyari");
+
+    durum.textContent = "Yükleniyor...";
+    bosUyari.style.display = "none";
+
+    const res = await fetch(`/api/raporlar/yil/${yil}`);
+    if (!res.ok) throw new Error("API hata: " + res.status);
+
+    const data = await res.json();
+    durum.textContent = "OK";
+
+    lastGrafikRows = data.grafik || [];
+
+    const labels = lastGrafikRows.map(x => x.malzeme_ad);
+    const values = lastGrafikRows.map(x => toNumber(x.toplam));
+
+    if (!labels.length) bosUyari.style.display = "block";
+
+    const ctx = document.getElementById("tedarikChart").getContext("2d");
+    if (chartInstance) chartInstance.destroy();
+
+    chartInstance = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [{
+          label: data.metricLabel || "Toplam",
+          data: values
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: true } },
+        scales: { y: { beginAtZero: true } },
+
+        onClick: async (_evt, elements) => {
+          try {
+            if (!elements || !elements.length) return;
+
+            const idx = elements[0].index;
+            const row = lastGrafikRows[idx];
+
+            if (!row || !row.malzeme_id) {
+              setDagilimUI({
+                malzeme_ad: (chartInstance.data.labels[idx] || "—"),
+                yil: Number(yil),
+                toplam: 0,
+                dagilim: [],
+                error: "Malzeme ID bulunamadı."
+              });
+              return;
+            }
+
+            const r = await fetch(`/api/raporlar/malzeme-tedarikci?yil=${yil}&malzeme_id=${row.malzeme_id}`);
+            if (!r.ok) throw new Error("Dağılım API hata: " + r.status);
+
+            const json = await r.json();
+            setDagilimUI(json);
+          } catch (err) {
+            console.error(err);
+            setDagilimUI({
+              malzeme_ad: "—",
+              yil: Number(yil),
+              toplam: 0,
+              dagilim: [],
+              error: "Dağılım verisi alınamadı. (Konsola bak)"
+            });
+          }
+        }
+      }
+    });
+  }
+
+  async function tedarikciYogunlasmaGetir(yil) {
+    const res = await fetch(`/api/raporlar/tedarikci-yogunlasma?yil=${yil}`);
+    if (!res.ok) throw new Error("Yoğunlaşma API hata: " + res.status);
+
+    const data = await res.json();
+
+    document.getElementById("ilk3Oran").textContent = `%${Number(data.ilk3_oran ?? 0)}`;
+
+    const degisim = Number(data.degisim_yoy ?? 0);
+    const color = degisim < 0 ? "green" : (degisim > 0 ? "red" : "#64748b");
+    const sign = degisim > 0 ? "+" : "";
+    document.getElementById("ilk3Degisim").innerHTML =
+      `Geçen yıla göre: <b style="color:${color}">${sign}${degisim}%</b>`;
+
+    const listHtml = (data.ilk3 || []).map(x =>
+      `<div>• ${x.tedarikci_adi} – <b>%${Number(x.oran ?? 0)}</b></div>`
+    ).join("") || "<div>-</div>";
+
+    document.getElementById("ilk3Liste").innerHTML = listHtml;
+  }
+
+  function resetDagilimUI() {
+    document.getElementById("seciliMalzemePill").textContent = "Seçilmedi";
+    document.getElementById("dagilimMeta").textContent = "Grafikten bir malzeme seç.";
+    document.getElementById("dagilimWrap").style.display = "none";
+    document.getElementById("dagilimEmpty").style.display = "block";
+    document.getElementById("dagilimEmpty").textContent =
+      "Henüz malzeme seçilmedi.";
+    document.getElementById("dagilimBody").innerHTML = "";
+  }
+
+  function setDagilimUI(payload) {
+    const pill = document.getElementById("seciliMalzemePill");
+    const meta = document.getElementById("dagilimMeta");
+    const empty = document.getElementById("dagilimEmpty");
+    const wrap = document.getElementById("dagilimWrap");
+    const body = document.getElementById("dagilimBody");
+
+    const malzemeAd = payload?.malzeme_ad || "—";
+    const yil = payload?.yil ?? "—";
+
+    pill.textContent = malzemeAd;
+
+    meta.textContent = payload?.error
+      ? `${yil} | ${payload.error}`
+      : `${yil} | Toplam miktar: ${formatIntTR(payload?.toplam || 0)}`;
+
+    const rows = payload?.dagilim || [];
+
+    if (!rows.length) {
+      body.innerHTML = "";
+      wrap.style.display = "none";
+      empty.style.display = "block";
+      empty.textContent = payload?.error
+        ? "Veri alınamadı. (Konsola bak)"
+        : "Bu malzeme için seçilen yılda veri bulunamadı.";
+      return;
+    }
+
+    empty.style.display = "none";
+    wrap.style.display = "block";
+
+    body.innerHTML = rows.map(r => `
+      <tr>
+        <td>${r.tedarikci_adi}</td>
+        <td><span class="pill">${r.ulke}</span></td>
+        <td>${formatIntTR(r.miktar)}</td>
+        <td><b>%${Number(r.oran ?? 0)}</b></td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("btnYukle").addEventListener("click", async () => {
+    const yil = document.getElementById("yilSelect").value;
+
+    try {
+      await Promise.all([
+        raporGetir(yil),
+        tedarikciYogunlasmaGetir(yil)
+      ]);
+      resetDagilimUI();
+    } catch (err) {
+      console.error(err);
+      document.getElementById("durum").textContent = "Hata: " + err.message;
+    }
+  });
+
+  // Sayfa açılınca 2025 yükle
+  (async () => {
+    try {
+      await Promise.all([
+        raporGetir(2025),
+        tedarikciYogunlasmaGetir(2025)
+      ]);
+      resetDagilimUI();
+    } catch (err) {
+      console.error(err);
+      document.getElementById("durum").textContent = "Hata: " + err.message;
+    }
+  })();
+</script>
+
+</html>
